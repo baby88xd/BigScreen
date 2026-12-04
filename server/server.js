@@ -1,0 +1,343 @@
+'use strict';
+/**
+ * 手写签到墙 - 本地零依赖服务端
+ * 只用 Node 内置模块，不需要 npm install。
+ *   node server.js
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const PORT = Number(process.env.PORT) || 3000;
+const ROOT = path.join(__dirname, '..');
+const WEB_DIR = path.join(ROOT, 'clients', 'web');
+const DATA_DIR = path.join(ROOT, 'data');
+const SIGN_DIR = path.join(DATA_DIR, 'signs');
+const ARCHIVE_DIR = path.join(DATA_DIR, 'archive');
+const META_FILE = path.join(DATA_DIR, 'signs.jsonl');
+const MAX_BODY = 8 * 1024 * 1024;
+
+fs.mkdirSync(SIGN_DIR, { recursive: true });
+fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
+};
+
+/* ---------- 局域网地址 ---------- */
+function lanList() {
+  const out = [];
+  const ifaces = os.networkInterfaces();
+  for (const name of Object.keys(ifaces)) {
+    for (const ni of ifaces[name] || []) {
+      if (ni.family === 'IPv4' && !ni.internal) out.push({ name, address: ni.address });
+    }
+  }
+  return out;
+}
+function score(ip) {
+  if (/^192\.168\./.test(ip)) return 3;
+  if (/^10\./.test(ip)) return 2;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return 2;
+  return 1;
+}
+function bestIP() {
+  const list = lanList().sort((a, b) => score(b.address) - score(a.address));
+  return list[0] ? list[0].address : '127.0.0.1';
+}
+const LAN_IP = bestIP();
+const BASE_URL = `http://${LAN_IP}:${PORT}`;
+
+/* ---------- SSE 客户端池 ---------- */
+const clients = new Set();
+function broadcast(obj) {
+  const payload = `data: ${JSON.stringify(obj)}\n\n`;
+  for (const res of clients) {
+    try {
+      res.write(payload);
+    } catch (_) {
+      clients.delete(res);
+    }
+  }
+}
+setInterval(() => {
+  for (const res of clients) {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {
+      clients.delete(res);
+    }
+  }
+}, 15000).unref();
+
+/* ---------- 工具 ---------- */
+function sendJSON(res, code, obj) {
+  const body = Buffer.from(JSON.stringify(obj), 'utf8');
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+function readBody(req, limit = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+function readMeta() {
+  try {
+    return fs
+      .readFileSync(META_FILE, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => {
+        try {
+          const o = JSON.parse(l);
+          return o && o.id ? { ...o, url: `/signs/${o.id}.png` } : null;
+        } catch (_) {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+function serveFile(res, filePath) {
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    // 页面与样式脚本不缓存，改完刷新即生效；图片可以缓存
+    const noCache = ext === '.html' || ext === '.js' || ext === '.css';
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': st.size,
+      'Cache-Control': noCache ? 'no-store' : 'public, max-age=300',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+function safeJoin(base, target) {
+  const p = path.normalize(path.join(base, target));
+  if (!p.startsWith(base)) return null;
+  return p;
+}
+
+/* ---------- 路由 ---------- */
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  // 允许局域网内任意来源（同源为主，这里放开便于调试）
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  try {
+    /* --- 配置 --- */
+    if (pathname === '/api/config') {
+      sendJSON(res, 200, {
+        lanIp: LAN_IP,
+        port: PORT,
+        baseUrl: BASE_URL,
+        padUrl: `${BASE_URL}/pad`,
+        wallUrl: `${BASE_URL}/wall`,
+        count: readMeta().length,
+      });
+      return;
+    }
+
+    /* --- SSE 事件流 --- */
+    if (pathname === '/api/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write(': connected\n\n');
+      clients.add(res);
+      // 连上先补发全量，刷新页面不丢历史
+      const meta = readMeta();
+      if (meta.length) {
+        res.write(`data: ${JSON.stringify({ type: 'init', list: meta })}\n\n`);
+      }
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+
+    /* --- 已签到列表 --- */
+    if (pathname === '/api/list') {
+      const meta = readMeta();
+      sendJSON(res, 200, { count: meta.length, list: meta });
+      return;
+    }
+
+    /* --- 提交签名 --- */
+    if (pathname === '/api/sign' && req.method === 'POST') {
+      const raw = await readBody(req);
+      let payload;
+      try {
+        payload = JSON.parse(raw.toString('utf8'));
+      } catch (_) {
+        sendJSON(res, 400, { ok: false, error: 'invalid json' });
+        return;
+      }
+      const dataUrl = payload && payload.image;
+      const m = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl || '');
+      if (!m) {
+        sendJSON(res, 400, { ok: false, error: 'image must be data:image/png;base64' });
+        return;
+      }
+      const buf = Buffer.from(m[1].replace(/\s/g, ''), 'base64');
+      if (buf.length < 200) {
+        sendJSON(res, 400, { ok: false, error: 'image too small' });
+        return;
+      }
+      const id = newId();
+      const ts = Date.now();
+      fs.writeFileSync(path.join(SIGN_DIR, `${id}.png`), buf);
+      const meta = { id, ts, name: String(payload.name || '').slice(0, 40) };
+      fs.appendFileSync(META_FILE, JSON.stringify(meta) + '\n', 'utf8');
+      const item = { ...meta, url: `/signs/${id}.png` };
+      broadcast({ type: 'sign', item });
+      sendJSON(res, 200, { ok: true, item });
+      return;
+    }
+
+    /* --- 清屏（归档而非删除） --- */
+    if (pathname === '/api/clear' && req.method === 'POST') {
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:T]/g, '')
+        .slice(0, 14);
+      const dest = path.join(ARCHIVE_DIR, stamp);
+      fs.mkdirSync(dest, { recursive: true });
+      let moved = 0;
+      for (const f of fs.readdirSync(SIGN_DIR)) {
+        try {
+          fs.renameSync(path.join(SIGN_DIR, f), path.join(dest, f));
+          moved++;
+        } catch (_) {}
+      }
+      try {
+        fs.writeFileSync(META_FILE, '', 'utf8');
+      } catch (_) {}
+      broadcast({ type: 'clear' });
+      sendJSON(res, 200, { ok: true, moved, archive: dest });
+      return;
+    }
+
+    /* --- 撤销最后一个 --- */
+    if (pathname === '/api/undo' && req.method === 'POST') {
+      const meta = readMeta();
+      if (!meta.length) {
+        sendJSON(res, 200, { ok: true, removed: null });
+        return;
+      }
+      const last = meta[meta.length - 1];
+      try {
+        fs.unlinkSync(path.join(SIGN_DIR, `${last.id}.png`));
+      } catch (_) {}
+      fs.writeFileSync(META_FILE, meta.slice(0, -1).map((x) => JSON.stringify(x)).join('\n') + (meta.length > 1 ? '\n' : ''), 'utf8');
+      broadcast({ type: 'undo', id: last.id });
+      sendJSON(res, 200, { ok: true, removed: last });
+      return;
+    }
+
+    /* --- 签名图片 --- */
+    if (pathname.startsWith('/signs/')) {
+      const f = safeJoin(SIGN_DIR, pathname.slice('/signs/'.length));
+      if (!f) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      serveFile(res, f);
+      return;
+    }
+
+    /* --- 页面 --- */
+    const pages = { '/': 'index.html', '/pad': 'pad.html', '/wall': 'wall.html', '/admin': 'admin.html' };
+    if (pages[pathname]) {
+      serveFile(res, path.join(WEB_DIR, pages[pathname]));
+      return;
+    }
+
+    /* --- 静态资源 --- */
+    const f = safeJoin(WEB_DIR, pathname);
+    if (f) {
+      serveFile(res, f);
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404');
+  } catch (e) {
+    sendJSON(res, 500, { ok: false, error: String(e && e.message) });
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  const line = '='.repeat(58);
+  console.log('\n' + line);
+  console.log('  手写签到墙 已启动');
+  console.log(line);
+  console.log(`  大屏展示 : http://localhost:${PORT}/wall`);
+  console.log(`  平板签到 : ${BASE_URL}/pad`);
+  console.log(`  后台管理 : http://localhost:${PORT}/admin`);
+  console.log(line);
+  const others = lanList().filter((x) => x.address !== LAN_IP);
+  if (others.length) {
+    console.log('  其他网卡地址（如果上面那个连不上，换这些试试）:');
+    others.forEach((x) => console.log(`    ${x.address}  (${x.name})`));
+  }
+  console.log('  平板和大屏电脑需在同一个 WiFi / 局域网内');
+  console.log('  关闭此窗口即停止服务\n');
+
+  // 双击启动脚本时自动打开大屏页；带 --no-open 可关闭
+  if (!process.argv.includes('--no-open')) {
+    try {
+      if (process.platform === 'win32') {
+        require('child_process').exec(`start "" "http://localhost:${PORT}/wall"`);
+      } else if (process.platform === 'darwin') {
+        require('child_process').exec(`open "http://localhost:${PORT}/wall"`);
+      }
+    } catch (_) {}
+  }
+});

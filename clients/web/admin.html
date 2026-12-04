@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>后台管理 · 签到墙</title>
+<link rel="stylesheet" href="/css/ui.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>后台管理</h1>
+  <p class="lead">与大屏实时同步。清屏不会删除图片，会归档到 data/archive/。</p>
+
+  <div class="bar">
+    <div class="stat"><b id="count">0</b>人已签到</div>
+    <div class="qr-mini" id="qrcode"></div>
+    <button id="btnUndo" type="button">撤销最后一个</button>
+    <button id="btnRefresh" type="button">刷新</button>
+    <button class="danger" id="btnClear" type="button">清屏归档</button>
+  </div>
+
+  <div class="signs" id="signs"></div>
+  <div class="empty" id="empty">还没有人签到</div>
+</div>
+
+<script src="/js/qrcode.min.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

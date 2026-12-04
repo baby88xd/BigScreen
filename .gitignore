@@ -1,0 +1,14 @@
+# 运行时数据（签名图片、归档、索引）—— 不提交
+data/signs/
+data/archive/
+data/signs.jsonl
+
+# 依赖与构建
+node_modules/
+dist/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

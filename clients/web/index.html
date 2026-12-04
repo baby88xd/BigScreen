@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手写签到墙</title>
+<link rel="stylesheet" href="/css/ui.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>手写签到墙</h1>
+  <p class="lead">选一个端打开。现场流程：大屏端投屏 → 平板端签到 → 名字自动飞上大屏。</p>
+
+  <div class="grid">
+    <a class="card" href="/wall">
+      <div class="icon">□</div>
+      <div class="t">大屏展示端</div>
+      <div class="d">投到 LED 屏或电视，展示飘动的手写名字。按 F11 全屏。</div>
+      <div class="tag">本机打开 · 建议全屏</div>
+    </a>
+
+    <a class="card" href="/pad">
+      <div class="icon">✎</div>
+      <div class="t">平板签到端</div>
+      <div class="d">iPad / 安卓平板打开，手写名字后点确认签到。</div>
+      <div class="tag" id="padAddr">读取中…</div>
+    </a>
+
+    <a class="card" href="/admin">
+      <div class="icon">☰</div>
+      <div class="t">后台管理</div>
+      <div class="d">查看已签到名单、撤销最后一个、清屏归档。</div>
+      <div class="tag">本机管理</div>
+    </a>
+  </div>
+
+  <div class="foot">
+    平板与大屏电脑需在<b>同一个 WiFi</b>。平板打不开时，检查电脑防火墙是否放行 Node.js。<br>
+    所有签名图片保存在 <code>data/signs/</code>，清屏会归档到 <code>data/archive/</code>，不会丢。
+  </div>
+</div>
+
+<script>
+  fetch('/api/config')
+    .then(function (r) { return r.json(); })
+    .then(function (c) {
+      document.getElementById('padAddr').textContent = c.padUrl;
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>

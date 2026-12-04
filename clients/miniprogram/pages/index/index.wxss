@@ -1,0 +1,53 @@
+.page {
+  min-height: 100vh;
+  padding: 160rpx 56rpx 80rpx;
+  box-sizing: border-box;
+  background: radial-gradient(120% 80% at 50% 0%, #0b1a3d 0%, #05070e 60%);
+}
+
+.title {
+  font-size: 56rpx;
+  font-weight: 700;
+  letter-spacing: 6rpx;
+}
+
+.desc {
+  margin-top: 24rpx;
+  font-size: 28rpx;
+  color: rgba(150, 180, 235, 0.65);
+  line-height: 1.8;
+}
+
+.btn {
+  margin-top: 90rpx;
+  height: 104rpx;
+  line-height: 104rpx;
+  text-align: center;
+  border-radius: 24rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(180deg, #3d78ff, #2358e8);
+  box-shadow: 0 12rpx 40rpx rgba(45, 100, 240, 0.45);
+}
+
+.note {
+  margin-top: 80rpx;
+  padding: 32rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1rpx solid rgba(120, 160, 240, 0.16);
+}
+
+.note-title {
+  font-size: 26rpx;
+  color: rgba(140, 175, 235, 0.75);
+  margin-bottom: 16rpx;
+  letter-spacing: 2rpx;
+}
+
+.note-line {
+  font-size: 24rpx;
+  color: rgba(130, 160, 215, 0.5);
+  line-height: 1.9;
+}

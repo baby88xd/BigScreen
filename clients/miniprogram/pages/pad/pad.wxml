@@ -1,0 +1,41 @@
+<view class="stage">
+  <view class="card">
+    <view class="head">
+      <view class="dot"></view>
+      <text class="hint">请在此写下您的名字</text>
+      <text class="brand">SIGN IN</text>
+    </view>
+
+    <view class="canvas-wrap">
+      <canvas
+        type="2d"
+        id="pad"
+        class="pad"
+        disable-scroll="true"
+        bindtouchstart="onStart"
+        bindtouchmove="onMove"
+        bindtouchend="onEnd"
+        bindtouchcancel="onEnd"
+      ></canvas>
+      <view class="placeholder" wx:if="{{empty}}">在这里签名</view>
+    </view>
+  </view>
+
+  <view class="actions">
+    <view class="btn ghost" bindtap="onUndo">撤销</view>
+    <view class="btn ghost" bindtap="onClear">重写</view>
+    <view class="btn primary {{submitting ? 'disabled' : ''}}" bindtap="onSubmit">
+      {{submitting ? '提交中…' : '确认签到'}}
+    </view>
+  </view>
+</view>
+
+<view class="done" wx:if="{{showDone}}">
+  <view class="done-inner">
+    <view class="check">✓</view>
+    <view class="done-text">签到成功</view>
+    <view class="done-sub">名字已飞上大屏</view>
+  </view>
+</view>
+
+<view class="toast {{toast ? 'show' : ''}}">{{toast}}</view>

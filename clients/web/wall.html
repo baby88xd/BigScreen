@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>签到墙 · 大屏</title>
+<link rel="stylesheet" href="/css/wall.css">
+</head>
+<body>
+<canvas id="wall"></canvas>
+
+<div class="hud">
+  <div class="hud-left">
+    <div class="logo" id="logo">SIGN IN WALL</div>
+    <div class="sub" id="sub">写下你的名字，让它飞上大屏</div>
+  </div>
+  <div class="hud-right">
+    <span class="num" id="count">0</span>
+    <span class="unit">人已签到</span>
+  </div>
+</div>
+
+<div class="qr-box" id="qrBox">
+  <div class="qr-img" id="qrcode"></div>
+  <div class="qr-text">扫码写下你的名字</div>
+  <div class="qr-url" id="qrUrl"></div>
+</div>
+
+<div class="offline" id="offline">连接已断开，正在重连…</div>
+
+<script src="/js/qrcode.min.js"></script>
+<script src="/js/wall.js"></script>
+</body>
+</html>

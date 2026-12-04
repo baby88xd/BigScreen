@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/pad/pad"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#05070e",
+    "backgroundTextStyle": "dark",
+    "navigationBarTextStyle": "white"
+  },
+  "sitemapLocation": "sitemap.json",
+  "style": "v2"
+}

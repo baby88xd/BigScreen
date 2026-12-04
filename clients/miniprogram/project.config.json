@@ -1,0 +1,16 @@
+{
+  "appid": "touristappid",
+  "projectname": "signature-wall-pad",
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "ignoreDevUnusedFiles": false
+  },
+  "condition": {}
+}

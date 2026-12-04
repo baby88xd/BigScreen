@@ -1,0 +1,229 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #05070e;
+  --panel: #0a0f1a;
+  --line: rgba(90, 140, 230, 0.16);
+  --text: #e6edfb;
+  --dim: rgba(150, 180, 235, 0.6);
+  --accent: #3d78ff;
+}
+
+html, body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(90% 60% at 50% -10%, rgba(30, 75, 190, 0.28) 0%, transparent 62%),
+    radial-gradient(70% 50% at 50% 110%, rgba(18, 48, 130, 0.2) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wrap {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 28px 80px;
+}
+
+h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.lead {
+  margin-top: 10px;
+  font-size: 15px;
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+
+/* ---------- 入口卡片 ---------- */
+.grid {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.card {
+  display: block;
+  padding: 30px 26px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(16, 24, 42, 0.9), rgba(9, 14, 26, 0.9));
+  border: 1px solid var(--line);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(80, 140, 255, 0.5);
+  box-shadow: 0 12px 40px rgba(30, 80, 200, 0.28);
+}
+
+.card .icon {
+  font-size: 26px;
+  color: #6ea2ff;
+  margin-bottom: 16px;
+}
+
+.card .t {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.card .d {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+
+.card .tag {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #8fb4ff;
+  background: rgba(61, 120, 255, 0.12);
+  border: 1px solid rgba(61, 120, 255, 0.22);
+  font-family: ui-monospace, Consolas, monospace;
+  word-break: break-all;
+}
+
+/* ---------- 工具栏 ---------- */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 34px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: rgba(12, 18, 32, 0.8);
+  border: 1px solid var(--line);
+}
+
+.stat {
+  margin-right: auto;
+  font-size: 15px;
+  color: var(--dim);
+}
+
+.stat b {
+  font-size: 26px;
+  color: #7db2ff;
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 160, 240, 0.24);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cfdcf5;
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+button:hover { background: rgba(255, 255, 255, 0.1); }
+
+button.danger {
+  color: #ffb4b4;
+  border-color: rgba(255, 110, 110, 0.3);
+  background: rgba(120, 30, 40, 0.24);
+}
+
+button.danger:hover { background: rgba(150, 40, 50, 0.4); }
+
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ---------- 签名网格 ---------- */
+.signs {
+  margin-top: 26px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+.sign {
+  position: relative;
+  border-radius: 12px;
+  background: #070b14;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  aspect-ratio: 2 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.sign img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.sign .idx {
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  font-size: 11px;
+  color: rgba(120, 160, 225, 0.45);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.empty {
+  margin-top: 60px;
+  text-align: center;
+  color: rgba(120, 155, 215, 0.4);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+
+.qr-mini {
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  line-height: 0;
+}
+
+.qr-mini img, .qr-mini canvas {
+  width: 84px !important;
+  height: 84px !important;
+  display: block;
+}
+
+.foot {
+  margin-top: 40px;
+  font-size: 13px;
+  line-height: 2;
+  color: rgba(120, 155, 215, 0.45);
+}
+
+.foot code {
+  font-family: ui-monospace, Consolas, monospace;
+  color: rgba(150, 190, 255, 0.7);
+}

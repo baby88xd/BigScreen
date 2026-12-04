@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#05070e">
+<title>签到 · 写下你的名字</title>
+<link rel="stylesheet" href="/css/pad.css">
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="card">
+    <div class="card-head">
+      <span class="dot"></span>
+      <span class="hint">请在此写下您的名字</span>
+      <span class="brand" id="brand">SIGN IN</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="pad"></canvas>
+      <div class="placeholder" id="placeholder">在这里签名</div>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn ghost" id="btnUndo" type="button">撤销</button>
+    <button class="btn ghost" id="btnClear" type="button">重写</button>
+    <button class="btn primary" id="btnSubmit" type="button">确认签到</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="done" id="done">
+    <div class="done-inner">
+      <div class="check">✓</div>
+      <div class="done-text">签到成功</div>
+      <div class="done-sub">名字已飞上大屏</div>
+    </div>
+  </div>
+</div>
+
+<button class="flip-btn" id="flipBtn" type="button">翻转</button>
+
+<script src="/js/ink.js"></script>
+<script src="/js/pad.js"></script>
+</body>
+</html>

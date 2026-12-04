@@ -1,0 +1,5 @@
+page {
+  background: #05070e;
+  color: #e8eefc;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+}
