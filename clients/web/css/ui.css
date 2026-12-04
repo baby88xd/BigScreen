@@ -344,6 +344,12 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   border-color: rgba(80, 140, 255, 0.55);
 }
 
+.field-tip {
+  font-size: 12px;
+  line-height: 1.65;
+  color: rgba(118, 152, 212, 0.52);
+}
+
 .field-row { display: flex; gap: 14px; }
 .field-row .field { flex: 1; }
 
