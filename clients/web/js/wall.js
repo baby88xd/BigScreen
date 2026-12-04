@@ -7,8 +7,15 @@
   const offlineEl = document.getElementById('offline');
   const qrUrlEl = document.getElementById('qrUrl');
 
-  const MAX_ITEMS = 300;
   const SPRITE_H = 300; // 精灵基准高度（用于统一发光尺度）
+
+  const settings = {
+    showQR: true,
+    showCount: true,
+    title: 'SIGN IN WALL',
+    subtitle: '写下你的名字，让它飞上大屏',
+    maxItems: 300,
+  };
 
   let W = 0;
   let H = 0;
@@ -21,6 +28,25 @@
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+  /* ---------------- 设置 ---------------- */
+  function applySettings(s) {
+    if (!s) return;
+    Object.keys(settings).forEach(function (k) {
+      if (s[k] !== undefined) settings[k] = s[k];
+    });
+
+    const logo = document.getElementById('logo');
+    const sub = document.getElementById('sub');
+    if (logo) logo.textContent = settings.title;
+    if (sub) sub.textContent = settings.subtitle;
+
+    const qrBox = document.getElementById('qrBox');
+    if (qrBox) qrBox.classList.toggle('hide', !settings.showQR);
+
+    const hudRight = document.querySelector('.hud-right');
+    if (hudRight) hudRight.style.display = settings.showCount ? '' : 'none';
+  }
 
   /* ---------------- 尺寸 / 背景 ---------------- */
   function resize() {
@@ -159,8 +185,11 @@
       if (th * aspect > maxW) th = maxW / aspect;
       th = Math.max(th, 18);
 
-      const pos = pickPos(th * aspect, th);
+      // 精灵画布含发光留白（约 0.31 * th），算位置时要把这块算进去，否则会贴边
+      const padK = 92 / SPRITE_H;
+      const pos = pickPos(th * aspect + th * padK, th * (1 + padK));
       const it = {
+        id: meta.id,
         sprite: sprite,
         aspect: aspect,
         th: th,
@@ -192,7 +221,7 @@
       }
 
       items.push(it);
-      if (items.length > MAX_ITEMS) items.shift();
+      if (items.length > settings.maxItems) items.shift();
     };
     img.onerror = function () {
       /* 忽略单张加载失败 */
@@ -286,6 +315,22 @@
   }
 
   /* ---------------- 实时事件 ---------------- */
+  function removeById(id) {
+    // 已上屏的淡出
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].id === id) {
+        items[i].state = 'out';
+        break;
+      }
+    }
+    // 还在排队没加载的，直接扔掉
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].meta && queue[i].meta.id === id) queue.splice(i, 1);
+    }
+    total = Math.max(0, total - 1);
+    countEl.textContent = String(total);
+  }
+
   function connect() {
     const es = new EventSource('/api/events');
 
@@ -323,10 +368,11 @@
         });
         queue.length = 0;
       } else if (msg.type === 'undo') {
-        total = Math.max(0, total - 1);
-        countEl.textContent = String(total);
-        const it = items.pop();
-        if (it) it.state = 'out';
+        removeById(msg.id);
+      } else if (msg.type === 'delete') {
+        removeById(msg.id);
+      } else if (msg.type === 'settings') {
+        applySettings(msg.data);
       }
     };
   }
@@ -338,6 +384,7 @@
         return r.json();
       })
       .then(function (cfg) {
+        if (cfg.settings) applySettings(cfg.settings);
         const el = document.getElementById('qrcode');
         new QRCode(el, {
           text: cfg.padUrl,

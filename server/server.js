@@ -16,10 +16,44 @@ const DATA_DIR = path.join(ROOT, 'data');
 const SIGN_DIR = path.join(DATA_DIR, 'signs');
 const ARCHIVE_DIR = path.join(DATA_DIR, 'archive');
 const META_FILE = path.join(DATA_DIR, 'signs.jsonl');
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const MAX_BODY = 8 * 1024 * 1024;
 
 fs.mkdirSync(SIGN_DIR, { recursive: true });
 fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+
+/* ---------- 设置 ---------- */
+const DEFAULT_SETTINGS = {
+  showQR: true,          // 大屏右下角二维码
+  showCount: true,       // 大屏右上角签到人数
+  title: 'SIGN IN WALL',
+  subtitle: '写下你的名字，让它飞上大屏',
+  padHint: '请在此写下您的名字',
+  maxItems: 300,         // 大屏最多同时显示多少个名字
+  padIdleClear: 75,      // 平板空闲多少秒自动清空（防上一位挡住下一位）
+};
+
+function readSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    return { ...DEFAULT_SETTINGS, ...raw };
+  } catch (_) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function writeSettings(patch) {
+  const next = { ...readSettings(), ...(patch || {}) };
+  next.showQR = !!next.showQR;
+  next.showCount = !!next.showCount;
+  next.title = String(next.title == null ? '' : next.title).slice(0, 60);
+  next.subtitle = String(next.subtitle == null ? '' : next.subtitle).slice(0, 80);
+  next.padHint = String(next.padHint == null ? '' : next.padHint).slice(0, 40);
+  next.maxItems = Math.min(800, Math.max(20, Number(next.maxItems) || 300));
+  next.padIdleClear = Math.min(1800, Math.max(10, Number(next.padIdleClear) || 75));
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
+  return next;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -130,6 +164,12 @@ function readMeta() {
     return [];
   }
 }
+function writeMeta(list) {
+  const body = list
+    .map((x) => JSON.stringify({ id: x.id, ts: x.ts, name: x.name || '' }))
+    .join('\n');
+  fs.writeFileSync(META_FILE, body ? body + '\n' : '', 'utf8');
+}
 function serveFile(res, filePath) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) {
@@ -179,7 +219,28 @@ const server = http.createServer(async (req, res) => {
         padUrl: `${BASE_URL}/pad`,
         wallUrl: `${BASE_URL}/wall`,
         count: readMeta().length,
+        settings: readSettings(),
       });
+      return;
+    }
+
+    /* --- 设置读写 --- */
+    if (pathname === '/api/settings') {
+      if (req.method === 'POST') {
+        const raw = await readBody(req, 64 * 1024);
+        let patch;
+        try {
+          patch = JSON.parse(raw.toString('utf8') || '{}');
+        } catch (_) {
+          sendJSON(res, 400, { ok: false, error: 'invalid json' });
+          return;
+        }
+        const next = writeSettings(patch);
+        broadcast({ type: 'settings', data: next });
+        sendJSON(res, 200, { ok: true, settings: next });
+      } else {
+        sendJSON(res, 200, readSettings());
+      }
       return;
     }
 
@@ -275,9 +336,66 @@ const server = http.createServer(async (req, res) => {
       try {
         fs.unlinkSync(path.join(SIGN_DIR, `${last.id}.png`));
       } catch (_) {}
-      fs.writeFileSync(META_FILE, meta.slice(0, -1).map((x) => JSON.stringify(x)).join('\n') + (meta.length > 1 ? '\n' : ''), 'utf8');
+      writeMeta(meta.slice(0, -1));
       broadcast({ type: 'undo', id: last.id });
       sendJSON(res, 200, { ok: true, removed: last });
+      return;
+    }
+
+    /* --- 删除指定签到 --- */
+    if (pathname === '/api/delete' && req.method === 'POST') {
+      const raw = await readBody(req, 64 * 1024);
+      let body;
+      try {
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch (_) {
+        sendJSON(res, 400, { ok: false, error: 'invalid json' });
+        return;
+      }
+      const id = String(body.id || '');
+      if (!id) {
+        sendJSON(res, 400, { ok: false, error: 'id required' });
+        return;
+      }
+      const meta = readMeta();
+      const idx = meta.findIndex((x) => x.id === id);
+      if (idx < 0) {
+        sendJSON(res, 404, { ok: false, error: 'not found' });
+        return;
+      }
+      const removed = meta[idx];
+      meta.splice(idx, 1);
+      writeMeta(meta);
+      try {
+        fs.unlinkSync(path.join(SIGN_DIR, `${id}.png`));
+      } catch (_) {}
+      broadcast({ type: 'delete', id });
+      sendJSON(res, 200, { ok: true, removed });
+      return;
+    }
+
+    /* --- 修改备注名 --- */
+    if (pathname === '/api/rename' && req.method === 'POST') {
+      const raw = await readBody(req, 64 * 1024);
+      let body;
+      try {
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch (_) {
+        sendJSON(res, 400, { ok: false, error: 'invalid json' });
+        return;
+      }
+      const id = String(body.id || '');
+      const name = String(body.name == null ? '' : body.name).slice(0, 40);
+      const meta = readMeta();
+      const item = meta.find((x) => x.id === id);
+      if (!item) {
+        sendJSON(res, 404, { ok: false, error: 'not found' });
+        return;
+      }
+      item.name = name;
+      writeMeta(meta);
+      broadcast({ type: 'rename', id, name });
+      sendJSON(res, 200, { ok: true, item });
       return;
     }
 

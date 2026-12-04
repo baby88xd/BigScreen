@@ -117,6 +117,23 @@
 
   applyOrientation();
 
+  /* ---------- 服务端设置 ---------- */
+  let idleMs = 75000;
+
+  fetch('/api/settings')
+    .then(function (r) {
+      return r.json();
+    })
+    .then(function (s) {
+      const sec = Number(s.padIdleClear);
+      if (sec > 0) idleMs = sec * 1000;
+      if (s.padHint) {
+        const hintEl = document.querySelector('.hint');
+        if (hintEl) hintEl.textContent = s.padHint;
+      }
+    })
+    .catch(function () {});
+
   /* ---------- 提示 ---------- */
   let toastTimer = null;
   function toast(msg) {
@@ -141,7 +158,7 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(function () {
       if (!pad.isEmpty()) pad.clear();
-    }, 75000);
+    }, idleMs);
   }
   resetIdle();
 

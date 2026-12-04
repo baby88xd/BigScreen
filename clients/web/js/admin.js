@@ -4,81 +4,245 @@
   const signsEl = document.getElementById('signs');
   const emptyEl = document.getElementById('empty');
   const countEl = document.getElementById('count');
+  const searchEl = document.getElementById('search');
   const btnClear = document.getElementById('btnClear');
   const btnUndo = document.getElementById('btnUndo');
   const btnRefresh = document.getElementById('btnRefresh');
 
-  const seen = new Set();
+  const settingsToggle = document.getElementById('settingsToggle');
+  const settingsBody = document.getElementById('settingsBody');
+  const chev = document.getElementById('chev');
+  const btnSaveSettings = document.getElementById('btnSaveSettings');
+  const saveHint = document.getElementById('saveHint');
 
-  function updateEmpty() {
-    const n = signsEl.children.length;
-    emptyEl.style.display = n ? 'none' : 'block';
-    countEl.textContent = String(n);
-    btnUndo.disabled = n === 0;
+  const setShowQR = document.getElementById('setShowQR');
+  const setShowCount = document.getElementById('setShowCount');
+  const setTitle = document.getElementById('setTitle');
+  const setSubtitle = document.getElementById('setSubtitle');
+  const setPadHint = document.getElementById('setPadHint');
+  const setMaxItems = document.getElementById('setMaxItems');
+  const setIdleClear = document.getElementById('setIdleClear');
+
+  let allItems = []; // 最新在前
+  let filter = '';
+
+  /* ---------------- 工具 ---------------- */
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    const p = function (n) {
+      return String(n).padStart(2, '0');
+    };
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  function match(item) {
+    if (!filter) return true;
+    const f = filter.toLowerCase();
+    if ((item.name || '').toLowerCase().indexOf(f) >= 0) return true;
+    if (fmtTime(item.ts).indexOf(filter) >= 0) return true;
+    return false;
+  }
+
+  function hint(msg, ok) {
+    saveHint.textContent = msg;
+    saveHint.style.color = ok === false ? '#ff9a9a' : '#6ee7a0';
+    saveHint.classList.add('show');
+    setTimeout(function () {
+      saveHint.classList.remove('show');
+    }, 1800);
+  }
+
+  /* ---------------- 渲染 ---------------- */
   function makeCard(item, index) {
-    const div = document.createElement('div');
-    div.className = 'sign';
-    div.dataset.id = item.id;
+    const card = document.createElement('div');
+    card.className = 'sign';
+    card.dataset.id = item.id;
+
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
 
     const idx = document.createElement('span');
     idx.className = 'idx';
     idx.textContent = String(index);
 
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.type = 'button';
+    del.textContent = '×';
+    del.title = '删除这条签到';
+    del.addEventListener('click', function (e) {
+      e.stopPropagation();
+      onDelete(item);
+    });
+
     const img = document.createElement('img');
     img.src = item.url;
-    img.alt = 'signature';
+    img.alt = item.name || '签名';
     img.loading = 'lazy';
 
-    div.appendChild(idx);
-    div.appendChild(img);
-    return div;
+    thumb.appendChild(idx);
+    thumb.appendChild(del);
+    thumb.appendChild(img);
+
+    const name = document.createElement('div');
+    name.className = 'name' + (item.name ? '' : ' empty');
+    name.textContent = item.name || '点击添加姓名';
+    name.title = '点击编辑姓名备注';
+    name.addEventListener('click', function () {
+      onRename(item);
+    });
+
+    card.appendChild(thumb);
+    card.appendChild(name);
+    return card;
   }
 
-  function renderList(list) {
+  function render() {
+    const list = allItems.filter(match);
     signsEl.innerHTML = '';
-    seen.clear();
-    // 最新在前
-    for (let i = list.length - 1; i >= 0; i--) {
-      const item = list[i];
-      seen.add(item.id);
+    list.forEach(function (item, i) {
       signsEl.appendChild(makeCard(item, i + 1));
+    });
+
+    countEl.textContent = String(allItems.length);
+    btnUndo.disabled = allItems.length === 0;
+
+    if (list.length) {
+      emptyEl.style.display = 'none';
+    } else {
+      emptyEl.style.display = 'block';
+      emptyEl.textContent = allItems.length ? '没有匹配的记录' : '还没有人签到';
     }
-    updateEmpty();
   }
 
-  function prepend(item) {
-    if (seen.has(item.id)) return;
-    seen.add(item.id);
-    const index = signsEl.children.length + 1;
-    signsEl.insertBefore(makeCard(item, index), signsEl.firstChild);
-    updateEmpty();
+  /* ---------------- 单条操作 ---------------- */
+  function onDelete(item) {
+    const label = item.name ? '「' + item.name + '」' : '这条';
+    if (!confirm('确定删除' + label + '签到记录吗？\n\n图片会一并删除，不可恢复。')) return;
+
+    fetch('/api/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id }),
+    })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || '删除失败');
+        allItems = allItems.filter(function (x) {
+          return x.id !== item.id;
+        });
+        render();
+      })
+      .catch(function (err) {
+        alert(err.message);
+      });
   }
 
-  function removeById(id) {
-    const el = signsEl.querySelector('[data-id="' + id + '"]');
-    if (el) el.remove();
-    seen.delete(id);
-    updateEmpty();
+  function onRename(item) {
+    const v = prompt('给这条签到加个姓名备注（留空则清除）：', item.name || '');
+    if (v === null) return;
+
+    fetch('/api/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, name: v.trim() }),
+    })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || '保存失败');
+        item.name = d.item.name;
+        render();
+      })
+      .catch(function (err) {
+        alert(err.message);
+      });
   }
 
+  /* ---------------- 列表加载 ---------------- */
   function load() {
     fetch('/api/list')
       .then(function (r) {
         return r.json();
       })
       .then(function (d) {
-        renderList(d.list || []);
+        allItems = (d.list || []).slice().reverse();
+        render();
       })
       .catch(function () {});
   }
 
-  /* ---------- 操作 ---------- */
-  btnRefresh.addEventListener('click', load);
+  /* ---------------- 设置 ---------------- */
+  function fillSettings(s) {
+    if (!s) return;
+    setShowQR.checked = !!s.showQR;
+    setShowCount.checked = !!s.showCount;
+    setTitle.value = s.title || '';
+    setSubtitle.value = s.subtitle || '';
+    setPadHint.value = s.padHint || '';
+    setMaxItems.value = s.maxItems || 300;
+    setIdleClear.value = s.padIdleClear || 75;
+  }
+
+  function loadSettings() {
+    fetch('/api/settings')
+      .then(function (r) {
+        return r.json();
+      })
+      .then(fillSettings)
+      .catch(function () {});
+  }
+
+  settingsToggle.addEventListener('click', function () {
+    const willOpen = settingsBody.hidden;
+    settingsBody.hidden = !willOpen;
+    chev.classList.toggle('open', willOpen);
+  });
+
+  btnSaveSettings.addEventListener('click', function () {
+    const payload = {
+      showQR: setShowQR.checked,
+      showCount: setShowCount.checked,
+      title: setTitle.value.trim(),
+      subtitle: setSubtitle.value.trim(),
+      padHint: setPadHint.value.trim(),
+      maxItems: Number(setMaxItems.value) || 300,
+      padIdleClear: Number(setIdleClear.value) || 75,
+    };
+
+    btnSaveSettings.disabled = true;
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || '保存失败');
+        fillSettings(d.settings);
+        hint('已保存，大屏实时生效');
+      })
+      .catch(function (err) {
+        hint(err.message || '保存失败', false);
+      })
+      .then(function () {
+        btnSaveSettings.disabled = false;
+      });
+  });
+
+  /* ---------------- 工具栏 ---------------- */
+  btnRefresh.addEventListener('click', function () {
+    load();
+    loadSettings();
+  });
 
   btnUndo.addEventListener('click', function () {
-    if (!signsEl.children.length) return;
+    if (!allItems.length) return;
     btnUndo.disabled = true;
     fetch('/api/undo', { method: 'POST' })
       .then(function (r) {
@@ -93,9 +257,13 @@
   });
 
   btnClear.addEventListener('click', function () {
-    if (!signsEl.children.length) return;
-    const n = signsEl.children.length;
-    if (!confirm('确定清屏吗？\n\n' + n + ' 条签名会从大屏移除，图片归档到 data/archive/，不会真的删除。')) {
+    if (!allItems.length) return;
+    const n = allItems.length;
+    if (
+      !confirm(
+        '确定清屏吗？\n\n' + n + ' 条签名会从大屏移除，图片归档到 data/archive/，不会真的删除。'
+      )
+    ) {
       return;
     }
     fetch('/api/clear', { method: 'POST' })
@@ -103,14 +271,18 @@
         return r.json();
       })
       .then(function () {
-        signsEl.innerHTML = '';
-        seen.clear();
-        updateEmpty();
+        allItems = [];
+        render();
       })
       .catch(function () {});
   });
 
-  /* ---------- 实时同步 ---------- */
+  searchEl.addEventListener('input', function () {
+    filter = searchEl.value.trim();
+    render();
+  });
+
+  /* ---------------- 实时同步 ---------------- */
   function connect() {
     const es = new EventSource('/api/events');
     es.onmessage = function (e) {
@@ -120,19 +292,33 @@
       } catch (_) {
         return;
       }
+
       if (msg.type === 'sign') {
-        prepend(msg.item);
+        allItems.unshift(msg.item);
+        render();
       } else if (msg.type === 'clear') {
-        signsEl.innerHTML = '';
-        seen.clear();
-        updateEmpty();
-      } else if (msg.type === 'undo') {
-        removeById(msg.id);
+        allItems = [];
+        render();
+      } else if (msg.type === 'delete' || msg.type === 'undo') {
+        allItems = allItems.filter(function (x) {
+          return x.id !== msg.id;
+        });
+        render();
+      } else if (msg.type === 'rename') {
+        const it = allItems.find(function (x) {
+          return x.id === msg.id;
+        });
+        if (it) {
+          it.name = msg.name;
+          render();
+        }
+      } else if (msg.type === 'settings') {
+        fillSettings(msg.data);
       }
     };
   }
 
-  /* ---------- 二维码 ---------- */
+  /* ---------------- 二维码 ---------------- */
   fetch('/api/config')
     .then(function (r) {
       return r.json();
@@ -150,5 +336,12 @@
     .catch(function () {});
 
   load();
+  loadSettings();
   connect();
+
+  // ?settings=1 直接展开设置面板
+  if (/[?&]settings=1/.test(location.search)) {
+    settingsBody.hidden = false;
+    chev.classList.add('open');
+  }
 })();

@@ -11,9 +11,58 @@
   <h1>后台管理</h1>
   <p class="lead">与大屏实时同步。清屏不会删除图片，会归档到 data/archive/。</p>
 
+  <!-- 设置 -->
+  <section class="panel">
+    <button class="panel-head" id="settingsToggle" type="button">
+      <span>大屏与平板设置</span>
+      <span class="chev" id="chev">▾</span>
+    </button>
+    <div class="panel-body" id="settingsBody" hidden>
+      <label class="check">
+        <input type="checkbox" id="setShowQR">
+        <span>大屏右下角显示二维码</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="setShowCount">
+        <span>大屏显示签到人数</span>
+      </label>
+
+      <div class="field">
+        <label for="setTitle">大屏主标题</label>
+        <input type="text" id="setTitle" maxlength="60" placeholder="SIGN IN WALL">
+      </div>
+      <div class="field">
+        <label for="setSubtitle">大屏副标题</label>
+        <input type="text" id="setSubtitle" maxlength="80" placeholder="写下你的名字，让它飞上大屏">
+      </div>
+      <div class="field">
+        <label for="setPadHint">平板页提示文字</label>
+        <input type="text" id="setPadHint" maxlength="40" placeholder="请在此写下您的名字">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="setMaxItems">大屏最多显示</label>
+          <input type="number" id="setMaxItems" min="20" max="800" step="10">
+        </div>
+        <div class="field">
+          <label for="setIdleClear">平板空闲清空（秒）</label>
+          <input type="number" id="setIdleClear" min="10" max="1800" step="5">
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button class="primary" id="btnSaveSettings" type="button">保存设置</button>
+        <span class="save-hint" id="saveHint"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 工具栏 -->
   <div class="bar">
     <div class="stat"><b id="count">0</b>人已签到</div>
     <div class="qr-mini" id="qrcode"></div>
+    <input class="search" id="search" type="search" placeholder="筛选姓名或时间">
     <button id="btnUndo" type="button">撤销最后一个</button>
     <button id="btnRefresh" type="button">刷新</button>
     <button class="danger" id="btnClear" type="button">清屏归档</button>

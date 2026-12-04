@@ -97,7 +97,17 @@ async function waitPort() {
 
     await sleep(wait);
 
-    const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const shotParams = { format: 'png', captureBeyondViewport: false };
+    // 可选局部截图：第 7 个参数 "x,y,w,h"
+    const clipArg = process.argv[7];
+    if (clipArg) {
+      const p = clipArg.split(',').map(Number);
+      if (p.length === 4 && p.every((n) => !isNaN(n))) {
+        shotParams.clip = { x: p[0], y: p[1], width: p[2], height: p[3], scale: 2 };
+      }
+    }
+
+    const shot = await send('Page.captureScreenshot', shotParams);
     fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
     console.log('saved ' + out + ' (' + W + 'x' + H + ')');
     ws.close();

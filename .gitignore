@@ -3,6 +3,9 @@ data/signs/
 data/archive/
 data/signs.jsonl
 
+# 本机设置（换机器时手动拷贝，或直接重新配）
+data/settings.json
+
 # 依赖与构建
 node_modules/
 dist/

@@ -95,7 +95,9 @@ html, body {
   line-height: 0;
 }
 
-.qr-img img, .qr-img canvas {
+/* qrcodejs 会同时产出 canvas 和 img，它用 display:none 隐藏 canvas，
+   这里只控制 img，别把 canvas 强制显示出来（否则二维码重影） */
+.qr-img img {
   width: 100% !important;
   height: 100% !important;
   display: block;
