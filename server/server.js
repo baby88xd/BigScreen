@@ -17,12 +17,26 @@ const SIGN_DIR = path.join(DATA_DIR, 'signs');
 const ARCHIVE_DIR = path.join(DATA_DIR, 'archive');
 const META_FILE = path.join(DATA_DIR, 'signs.jsonl');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+const LOGO_FILE = path.join(DATA_DIR, 'logo.png');
 const MAX_BODY = 8 * 1024 * 1024;
 
 fs.mkdirSync(SIGN_DIR, { recursive: true });
 fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
 
 /* ---------- 设置 ---------- */
+const FORM_KINDS = ['text', 'heart', 'ring', 'star', 'logo'];
+const DEFAULT_FORMATION_INTERVAL = 15;
+const DEFAULT_FORMATION = {
+  active: false,   // 大屏当前是否处于聚拢状态
+  kind: 'text',    // text | heart | ring | star | logo
+  text: '十八',    // kind=text 时的文字/数字，支持换行
+  fillText: '',   // 可选的造型填充文字，支持换行
+  scale: 1,        // 名字大小倍率
+  intervalSec: DEFAULT_FORMATION_INTERVAL,
+  loop: false,
+  startedAt: 0,    // 轮播从服务端收到聚拢指令时开始
+};
+
 const DEFAULT_SETTINGS = {
   showQR: true,          // 大屏右下角二维码
   showCount: true,       // 大屏右上角签到人数
@@ -31,14 +45,36 @@ const DEFAULT_SETTINGS = {
   padHint: '请在此写下您的名字',
   maxItems: 300,         // 大屏最多同时显示多少个名字
   padIdleClear: 75,      // 平板空闲多少秒自动清空（防上一位挡住下一位）
+  formation: DEFAULT_FORMATION,
 };
+
+function normFormation(f) {
+  const src = f && typeof f === 'object' ? f : {};
+  const fillText = typeof src.fillText === 'string' ? src.fillText.replace(/\r\n?/g, '\n').trim() : '';
+  const intervalSec = typeof src.intervalSec === 'number' || (typeof src.intervalSec === 'string' && src.intervalSec.trim())
+    ? Number(src.intervalSec)
+    : NaN;
+  const startedAt = Number(src.startedAt);
+  return {
+    active: !!src.active,
+    kind: FORM_KINDS.indexOf(src.kind) >= 0 ? src.kind : 'text',
+    text: Array.from(String(src.text == null ? '' : src.text)).slice(0, 240).join(''),
+    fillText: Array.from(fillText).slice(0, 60).join('').trimEnd(),
+    scale: Math.min(3, Math.max(0.4, Number(src.scale) || 1)),
+    intervalSec: Number.isFinite(intervalSec) ? Math.min(3600, Math.max(1, Math.round(intervalSec))) : DEFAULT_FORMATION_INTERVAL,
+    loop: src.loop === true,
+    startedAt: Number.isSafeInteger(startedAt) && startedAt > 0 ? startedAt : 0,
+  };
+}
 
 function readSettings() {
   try {
     const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    return { ...DEFAULT_SETTINGS, ...raw };
+    const out = { ...DEFAULT_SETTINGS, ...raw };
+    out.formation = normFormation({ ...DEFAULT_FORMATION, ...(raw.formation || {}) });
+    return out;
   } catch (_) {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, formation: { ...DEFAULT_FORMATION } };
   }
 }
 
@@ -51,7 +87,8 @@ function writeSettings(patch) {
   next.padHint = String(next.padHint == null ? '' : next.padHint).slice(0, 40);
   next.maxItems = Math.min(800, Math.max(20, Number(next.maxItems) || 300));
   next.padIdleClear = Math.min(1800, Math.max(10, Number(next.padIdleClear) || 75));
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
+  next.formation = normFormation({ ...DEFAULT_FORMATION, ...(next.formation || {}) });
+  writeAtomic(SETTINGS_FILE, JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -145,30 +182,87 @@ function readBody(req, limit = MAX_BODY) {
 function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
-function readMeta() {
+
+function removeFile(file) {
   try {
-    return fs
-      .readFileSync(META_FILE, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => {
-        try {
-          const o = JSON.parse(l);
-          return o && o.id ? { ...o, url: `/signs/${o.id}.png` } : null;
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean);
-  } catch (_) {
-    return [];
+    fs.unlinkSync(file);
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('  文件删除失败:', file, err.message);
   }
 }
-function writeMeta(list) {
+
+function writeDurably(file, data) {
+  const fd = fs.openSync(file, 'wx');
+  try {
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeAtomic(file, data) {
+  const temp = file + '.' + newId() + '.tmp';
+  try {
+    writeDurably(temp, data);
+    fs.renameSync(temp, file);
+  } finally {
+    removeFile(temp);
+  }
+}
+
+function readMeta() {
+  let raw;
+  try {
+    raw = fs.readFileSync(META_FILE, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new Error('签到索引缺失: ' + META_FILE);
+    throw err;
+  }
+  return raw.split('\n').filter((line) => line.trim()).map((line) => {
+    const item = JSON.parse(line);
+    if (!item || !item.id) throw new Error('签到索引含有无效记录: ' + META_FILE);
+    return { ...item, url: `/signs/${item.id}.png` };
+  });
+}
+
+function encodeMeta(list) {
   const body = list
     .map((x) => JSON.stringify({ id: x.id, ts: x.ts, name: x.name || '' }))
     .join('\n');
-  fs.writeFileSync(META_FILE, body ? body + '\n' : '', 'utf8');
+  return body ? body + '\n' : '';
+}
+
+function writeMeta(list) {
+  writeAtomic(META_FILE, encodeMeta(list));
+}
+
+function signFiles() {
+  return fs.readdirSync(SIGN_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.png'))
+    .map((entry) => entry.name);
+}
+
+function archiveSigns() {
+  const meta = readMeta();
+  const files = signFiles();
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const dest = fs.mkdtempSync(path.join(ARCHIVE_DIR, stamp + '-'));
+  try {
+    for (const file of files) fs.copyFileSync(path.join(SIGN_DIR, file), path.join(dest, file));
+    writeAtomic(path.join(dest, 'signs.jsonl'), encodeMeta(meta));
+    // 归档就绪后再提交清屏。中断时，活动索引或归档里始终有一份记录。
+    writeMeta([]);
+  } catch (err) {
+    try {
+      fs.rmSync(dest, { recursive: true, force: true });
+    } catch (cleanupErr) {
+      console.warn('  未完成的归档:', dest, cleanupErr.message);
+    }
+    throw err;
+  }
+  for (const file of files) removeFile(path.join(SIGN_DIR, file));
+  return { moved: files.length, archive: dest };
 }
 function serveFile(res, filePath) {
   fs.stat(filePath, (err, st) => {
@@ -219,6 +313,7 @@ const server = http.createServer(async (req, res) => {
         padUrl: `${BASE_URL}/pad`,
         wallUrl: `${BASE_URL}/wall`,
         count: readMeta().length,
+        hasLogo: fs.existsSync(LOGO_FILE),
         settings: readSettings(),
       });
       return;
@@ -244,8 +339,67 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    /* --- 聚拢造型 --- */
+    if (pathname === '/api/gather' && req.method === 'POST') {
+      const raw = await readBody(req, 64 * 1024);
+      let body = {};
+      try {
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch (_) {
+        sendJSON(res, 400, { ok: false, error: 'invalid json' });
+        return;
+      }
+      const cur = readSettings();
+      const formation = { ...cur.formation, ...body, active: true, startedAt: Date.now() };
+      const next = writeSettings({ formation });
+      broadcast({ type: 'gather', formation: next.formation, serverTime: Date.now() });
+      sendJSON(res, 200, { ok: true, formation: next.formation });
+      return;
+    }
+
+    /* --- 散开 --- */
+    if (pathname === '/api/scatter' && req.method === 'POST') {
+      const cur = readSettings();
+      const next = writeSettings({ formation: { ...cur.formation, active: false, startedAt: 0 } });
+      broadcast({ type: 'scatter' });
+      sendJSON(res, 200, { ok: true, formation: next.formation });
+      return;
+    }
+
+    /* --- 造型图片（校徽 / LOGO） --- */
+    if (pathname === '/api/logo' && req.method === 'POST') {
+      const raw = await readBody(req, 4 * 1024 * 1024);
+      let body = {};
+      try {
+        body = JSON.parse(raw.toString('utf8') || '{}');
+      } catch (_) {
+        sendJSON(res, 400, { ok: false, error: 'invalid json' });
+        return;
+      }
+      const m = /^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$/.exec(body.image || '');
+      if (!m) {
+        sendJSON(res, 400, { ok: false, error: 'image must be png/jpeg base64' });
+        return;
+      }
+      const buf = Buffer.from(m[2].replace(/\s/g, ''), 'base64');
+      if (buf.length < 200) {
+        sendJSON(res, 400, { ok: false, error: 'image too small' });
+        return;
+      }
+      writeAtomic(LOGO_FILE, buf);
+      sendJSON(res, 200, { ok: true, size: buf.length });
+      return;
+    }
+
+    /* --- 造型图片读取 --- */
+    if (pathname === '/logo.png') {
+      serveFile(res, LOGO_FILE);
+      return;
+    }
+
     /* --- SSE 事件流 --- */
     if (pathname === '/api/events') {
+      const snapshot = { type: 'init', list: readMeta(), settings: readSettings(), serverTime: Date.now() };
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -254,11 +408,8 @@ const server = http.createServer(async (req, res) => {
       });
       res.write(': connected\n\n');
       clients.add(res);
-      // 连上先补发全量，刷新页面不丢历史
-      const meta = readMeta();
-      if (meta.length) {
-        res.write(`data: ${JSON.stringify({ type: 'init', list: meta })}\n\n`);
-      }
+      // 连上先补发全量，刷新页面不丢历史；settings 一起带上，大屏能直接恢复聚拢状态
+      res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
       req.on('close', () => clients.delete(res));
       return;
     }
@@ -293,9 +444,16 @@ const server = http.createServer(async (req, res) => {
       }
       const id = newId();
       const ts = Date.now();
-      fs.writeFileSync(path.join(SIGN_DIR, `${id}.png`), buf);
       const meta = { id, ts, name: String(payload.name || '').slice(0, 40) };
-      fs.appendFileSync(META_FILE, JSON.stringify(meta) + '\n', 'utf8');
+      const list = readMeta();
+      const file = path.join(SIGN_DIR, `${id}.png`);
+      writeAtomic(file, buf);
+      try {
+        writeMeta([...list, meta]);
+      } catch (err) {
+        removeFile(file);
+        throw err;
+      }
       const item = { ...meta, url: `/signs/${id}.png` };
       broadcast({ type: 'sign', item });
       sendJSON(res, 200, { ok: true, item });
@@ -304,24 +462,9 @@ const server = http.createServer(async (req, res) => {
 
     /* --- 清屏（归档而非删除） --- */
     if (pathname === '/api/clear' && req.method === 'POST') {
-      const stamp = new Date()
-        .toISOString()
-        .replace(/[-:T]/g, '')
-        .slice(0, 14);
-      const dest = path.join(ARCHIVE_DIR, stamp);
-      fs.mkdirSync(dest, { recursive: true });
-      let moved = 0;
-      for (const f of fs.readdirSync(SIGN_DIR)) {
-        try {
-          fs.renameSync(path.join(SIGN_DIR, f), path.join(dest, f));
-          moved++;
-        } catch (_) {}
-      }
-      try {
-        fs.writeFileSync(META_FILE, '', 'utf8');
-      } catch (_) {}
+      const archive = archiveSigns();
       broadcast({ type: 'clear' });
-      sendJSON(res, 200, { ok: true, moved, archive: dest });
+      sendJSON(res, 200, { ok: true, ...archive });
       return;
     }
 
@@ -333,10 +476,8 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const last = meta[meta.length - 1];
-      try {
-        fs.unlinkSync(path.join(SIGN_DIR, `${last.id}.png`));
-      } catch (_) {}
       writeMeta(meta.slice(0, -1));
+      removeFile(path.join(SIGN_DIR, `${last.id}.png`));
       broadcast({ type: 'undo', id: last.id });
       sendJSON(res, 200, { ok: true, removed: last });
       return;
@@ -366,9 +507,7 @@ const server = http.createServer(async (req, res) => {
       const removed = meta[idx];
       meta.splice(idx, 1);
       writeMeta(meta);
-      try {
-        fs.unlinkSync(path.join(SIGN_DIR, `${id}.png`));
-      } catch (_) {}
+      removeFile(path.join(SIGN_DIR, `${id}.png`));
       broadcast({ type: 'delete', id });
       sendJSON(res, 200, { ok: true, removed });
       return;
@@ -431,6 +570,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+if (!fs.existsSync(META_FILE) && !signFiles().length) writeMeta([]);
+
 server.listen(PORT, '0.0.0.0', () => {
   const line = '='.repeat(58);
   console.log('\n' + line);
@@ -439,6 +580,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  大屏展示 : http://localhost:${PORT}/wall`);
   console.log(`  平板签到 : ${BASE_URL}/pad`);
   console.log(`  后台管理 : http://localhost:${PORT}/admin`);
+  console.log(`  数据目录 : ${DATA_DIR}`);
   console.log(line);
   const others = lanList().filter((x) => x.address !== LAN_IP);
   if (others.length) {

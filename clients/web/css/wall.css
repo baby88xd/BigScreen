@@ -85,6 +85,9 @@ html, body {
 
 .qr-box.hide { opacity: 0; }
 
+/* 聚拢造型时二维码会压住右下角，自动淡出（散开后恢复） */
+body.gathering .qr-box { opacity: 0; }
+
 .qr-img {
   width: 132px;
   height: 132px;

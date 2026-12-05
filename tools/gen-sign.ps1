@@ -36,7 +36,9 @@ for ($i = 0; $i -lt $Count; $i++) {
   $pg.Dispose()
   $probe.Dispose()
 
-  $pad = 60
+  # Keep the padding tight: the real pad export crops to the ink box + 10px.
+  # A big pad here makes the name look tiny on the wall (wall sizes by image height).
+  $pad = 8
   $w = [int][Math]::Ceiling($size.Width) + $pad * 2
   $h = [int][Math]::Ceiling($size.Height) + $pad * 2
 

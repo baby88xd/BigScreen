@@ -60,6 +60,82 @@
     </div>
   </section>
 
+  <!-- 聚拢造型 -->
+  <section class="panel">
+    <button class="panel-head" id="formToggle" type="button">
+      <span>聚拢造型 · 高潮环节</span>
+      <span class="chev" id="formChev">▾</span>
+    </button>
+    <div class="panel-body" id="formBody" hidden>
+      <p class="field-tip">
+        真实签名会聚拢成选定造型，可以添加自定义文字填充造型背景。
+      </p>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="formKind">造型</label>
+          <select id="formKind">
+            <option value="text">文字 / 数字</option>
+            <option value="heart">心形</option>
+            <option value="ring">圆环</option>
+            <option value="star">五角星</option>
+            <option value="logo">自定义图片（校徽 / LOGO）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="formScale">名字大小 <b id="formScaleVal">1.0×</b></label>
+          <input type="range" id="formScale" min="0.5" max="2" step="0.1" value="1">
+          <span class="field-tip">向右调大签名笔迹，向左缩小。</span>
+        </div>
+      </div>
+
+      <div class="field" id="formTextField">
+        <label for="formText">文字内容</label>
+        <textarea id="formText" rows="3" maxlength="480" aria-describedby="formTextTip">2027</textarea>
+        <span class="field-tip" id="formTextTip">用中英文逗号分隔各段，段内可以换行，最多输入 240 个字符。</span>
+      </div>
+
+      <div class="field-row" id="formIntervalField">
+        <div class="field">
+          <label for="formInterval">每段停留时间（秒）</label>
+          <input type="number" id="formInterval" min="1" max="3600" step="1" value="15">
+        </div>
+        <div class="field">
+          <label for="formPlayback">播放方式</label>
+          <select id="formPlayback" aria-describedby="formPlaybackHint">
+            <option value="once">播放一次</option>
+            <option value="loop">循环播放</option>
+          </select>
+          <span class="field-tip" id="formPlaybackHint">按顺序播放一次，最后一段留在大屏上。</span>
+        </div>
+      </div>
+
+      <div class="field" id="formLogoField" hidden>
+        <label for="formLogo">图片文件</label>
+        <input type="file" id="formLogo" accept="image/png,image/jpeg">
+        <span class="field-tip">建议使用轮廓清楚的透明底 PNG。</span>
+      </div>
+
+      <div class="field">
+        <label for="formFillText">背景填充文字（可选）</label>
+        <textarea id="formFillText" rows="2" aria-describedby="formFillTextTip"></textarea>
+        <span class="field-tip" id="formFillTextTip">支持换行，最多 60 个字符。留空时仅显示签名。</span>
+      </div>
+
+      <div class="field">
+        <label id="formPreviewLabel">签名落位示意</label>
+        <canvas id="formPreview" width="360" height="203" aria-labelledby="formPreviewLabel"></canvas>
+        <span class="field-tip">亮点表示签名的大致落位，淡色文字表示背景填充。多段文字只预览第一段。</span>
+      </div>
+
+      <div class="panel-actions">
+        <button class="primary" id="btnGather" type="button">聚拢上屏</button>
+        <button id="btnScatter" type="button">散开</button>
+        <span class="save-hint" id="formHint"></span>
+      </div>
+    </div>
+  </section>
+
   <!-- 工具栏 -->
   <div class="bar">
     <div class="stat"><b id="count">0</b>人已签到</div>
@@ -75,6 +151,7 @@
 </div>
 
 <script src="/js/qrcode.min.js"></script>
+<script src="/js/shapes.js"></script>
 <script src="/js/admin.js"></script>
 </body>
 </html>
